@@ -78,6 +78,22 @@ func (s BotSender) SendText(ctx context.Context, chatID int64, text string, butt
 	return err
 }
 
+// SendFormatted — sendMessage с entities: Telegram сам выделит указанные фрагменты
+// как код. Текст передаётся как есть, экранировать ничего не нужно.
+func (s BotSender) SendFormatted(ctx context.Context, chatID int64, text string, entities []Entity) error {
+	params := &bot.SendMessageParams{ChatID: chatID, Text: text}
+	for _, e := range entities {
+		params.Entities = append(params.Entities, models.MessageEntity{
+			Type:     models.MessageEntityType(e.Type),
+			Offset:   e.Offset,
+			Length:   e.Length,
+			Language: e.Language,
+		})
+	}
+	_, err := s.B.SendMessage(ctx, params)
+	return err
+}
+
 // SendTyping — метод sendChatAction: статус «печатает…» в шапке чата.
 func (s BotSender) SendTyping(ctx context.Context, chatID int64) error {
 	_, err := s.B.SendChatAction(ctx, &bot.SendChatActionParams{ChatID: chatID, Action: models.ChatActionTyping})

@@ -28,6 +28,8 @@ type Button struct{ Text, Data string }
 // Благодаря этому интерфейсу обработчик можно тестировать без настоящего Telegram.
 type Sender interface {
 	SendText(ctx context.Context, chatID int64, text string, buttons [][]Button) error
+	// SendFormatted отправляет текст с entities (блоки кода). parse_mode не используется.
+	SendFormatted(ctx context.Context, chatID int64, text string, entities []Entity) error
 	SendTyping(ctx context.Context, chatID int64) error
 	AnswerCallback(ctx context.Context, callbackID, text string) error
 }
@@ -177,12 +179,26 @@ func (h *Handler) onText(ctx context.Context, log *slog.Logger, reqID string, ch
 	if reply.Truncated {
 		out += textTruncated
 	}
-	// Ответ длиннее 4096 символов уходит несколькими сообщениями по порядку.
-	for _, part := range Split(out, MaxMessageLen) {
-		if !h.reply(ctx, log, chatID, part, nil) {
+	// Код из ответа оформляется блоками; ответ длиннее 4096 символов уходит
+	// несколькими сообщениями по порядку.
+	for _, part := range FormatParts(out, MaxMessageLen) {
+		if !h.replyFormatted(ctx, log, chatID, part) {
 			return // не отправляем следующие части, если порядок уже нарушен
 		}
 	}
+}
+
+// replyFormatted отправляет часть ответа с блоками кода. Если Telegram отклонил
+// разметку, отправляет тот же текст без неё — ответ пользователь получит в любом случае.
+func (h *Handler) replyFormatted(ctx context.Context, log *slog.Logger, chatID int64, part Part) bool {
+	if len(part.Entities) == 0 {
+		return h.reply(ctx, log, chatID, part.Text, nil)
+	}
+	if err := h.send.SendFormatted(ctx, chatID, part.Text, part.Entities); err != nil {
+		log.Warn("не удалось отправить с форматированием, отправляю без него", "error", err)
+		return h.reply(ctx, log, chatID, part.Text, nil)
+	}
+	return true
 }
 
 // onCallback — нажатие кнопки temperature под сообщением /settings.

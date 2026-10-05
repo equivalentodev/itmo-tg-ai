@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"reflect"
@@ -21,21 +22,34 @@ import (
 const chatID int64 = 42
 
 type sent struct {
-	ChatID  int64
-	Text    string
-	Buttons [][]Button
+	ChatID   int64
+	Text     string
+	Buttons  [][]Button
+	Entities []Entity
 }
 
 type fakeSender struct {
 	mu        sync.Mutex
 	messages  []sent
 	callbacks []string
+	// rejectFormatted имитирует отказ Telegram принять entities (HTTP 400).
+	rejectFormatted bool
 }
 
 func (f *fakeSender) SendText(_ context.Context, chatID int64, text string, buttons [][]Button) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.messages = append(f.messages, sent{chatID, text, buttons})
+	f.messages = append(f.messages, sent{ChatID: chatID, Text: text, Buttons: buttons})
+	return nil
+}
+
+func (f *fakeSender) SendFormatted(_ context.Context, chatID int64, text string, entities []Entity) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.rejectFormatted {
+		return errors.New("Bad Request: can't parse entities")
+	}
+	f.messages = append(f.messages, sent{ChatID: chatID, Text: text, Entities: entities})
 	return nil
 }
 
@@ -257,9 +271,48 @@ func TestLongReplyIsSplitIntoOrderedParts(t *testing.T) {
 			t.Errorf("часть %d: длина %d", i, n)
 		}
 	}
-	if strings.Join(parts, "") != long {
+	// Части режутся по переводу строки, а сам перевод на границе Telegram всё равно
+	// обрезал бы — поэтому склеиваем через "\n".
+	if strings.Join(parts, "\n") != long {
 		t.Error("склейка частей не совпадает с исходным ответом")
 	}
+}
+
+func TestCodeBlockInReplyIsSentAsPreEntity(t *testing.T) {
+	// Arrange
+	f := newFixture()
+	f.llm.Reply = func(llm.Request) (llm.Response, error) {
+		return llm.Response{Text: "Пример:\n```python\nprint(1)\n```\nФункция `print` выводит текст."}, nil
+	}
+
+	// Act
+	f.h.Handle(context.Background(), private("покажи пример"))
+
+	// Assert
+	want := []sent{{
+		ChatID: chatID,
+		Text:   "Пример:\nprint(1)\nФункция print выводит текст.",
+		Entities: []Entity{
+			{Type: "pre", Offset: 8, Length: 8, Language: "python"},
+			{Type: "code", Offset: 25, Length: 5},
+		},
+	}}
+	if !reflect.DeepEqual(f.out.messages, want) {
+		t.Errorf("отправлено %+v\nожидалось %+v", f.out.messages, want)
+	}
+}
+
+func TestRejectedFormattingFallsBackToPlainText(t *testing.T) {
+	f := newFixture()
+	f.out.rejectFormatted = true
+	f.llm.Reply = func(llm.Request) (llm.Response, error) {
+		return llm.Response{Text: "```go\nfmt.Println(1)\n```"}, nil
+	}
+
+	f.h.Handle(context.Background(), private("покажи пример"))
+
+	// Разметка не принята — пользователь всё равно получает код, но без оформления.
+	assertTexts(t, f.out.texts(), "fmt.Println(1)")
 }
 
 func TestTruncatedReplyGetsNotice(t *testing.T) {

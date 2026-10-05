@@ -79,8 +79,9 @@ var all = []Mode{
 			assistant("Язык: Python\n" +
 				"Итог: функция верна для непустого списка, но падает на пустом.\n" +
 				"Проблемы:\n" +
-				"1. [ошибка] len(xs) — при пустом списке ZeroDivisionError → " +
-				"добавьте в начало проверку if not xs: raise ValueError(\"пустой список\")."),
+				"1. [ошибка] `len(xs)` — при пустом списке ZeroDivisionError → " +
+				"добавьте в начало проверку:\n" +
+				"```python\nif not xs:\n    raise ValueError(\"пустой список\")\n```"),
 		},
 	},
 }
