@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.deploy/
+bin/
+*.test
+*.out
+coverage.html
+.idea/
+.vscode/
+.DS_Store
+/docs/verification.md
+/docs/presentations/*-notes.md
