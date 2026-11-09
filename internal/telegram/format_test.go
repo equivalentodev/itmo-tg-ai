@@ -107,7 +107,8 @@ func TestFormatPartsSplitsCodeBlockAcrossMessages(t *testing.T) {
 	// Все 30 строк кода дошли до пользователя.
 	var all strings.Builder
 	for _, p := range parts {
-		all.WriteString(p.Text + "\n")
+		all.WriteString(p.Text)
+		all.WriteByte('\n')
 	}
 	if got := strings.Count(all.String(), "x = 1234"); got != 30 {
 		t.Errorf("строк кода: %d, want 30", got)
