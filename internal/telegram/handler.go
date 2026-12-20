@@ -37,6 +37,12 @@ type Sender interface {
 // temperaturePrefix — префикс данных кнопок выбора temperature: "temp:0.3".
 const temperaturePrefix = "temp:"
 
+// Кнопки подтверждения напоминания: "rem:ok:<uuid>" / "rem:no:<uuid>" (до 64 байт).
+const (
+	confirmPrefix = "rem:ok:"
+	cancelPrefix  = "rem:no:"
+)
+
 // Handler обрабатывает входящие updates: команды, обычный текст и нажатия кнопок.
 type Handler struct {
 	svc        *assistant.Service // бизнес-логика
@@ -70,14 +76,14 @@ func (h *Handler) Handle(ctx context.Context, upd *models.Update) {
 	}()
 	switch {
 	case upd.Message != nil: // обычное сообщение или команда
-		h.onMessage(ctx, log, reqID, upd.Message)
+		h.onMessage(ctx, log, reqID, upd.ID, upd.Message)
 	case upd.CallbackQuery != nil: // нажатие inline-кнопки
-		h.onCallback(ctx, log, upd.CallbackQuery)
+		h.onCallback(ctx, log, reqID, upd.CallbackQuery)
 	}
 }
 
 // onMessage — сортировка входящего сообщения: группа / не текст / команда / вопрос.
-func (h *Handler) onMessage(ctx context.Context, log *slog.Logger, reqID string, msg *models.Message) {
+func (h *Handler) onMessage(ctx context.Context, log *slog.Logger, reqID string, updateID int64, msg *models.Message) {
 	if msg.Chat.Type != models.ChatTypePrivate {
 		return // бот работает только в личных чатах
 	}
@@ -94,7 +100,7 @@ func (h *Handler) onMessage(ctx context.Context, log *slog.Logger, reqID string,
 		h.onCommand(ctx, log, chatID, cmd, args)
 		return
 	}
-	h.onText(ctx, log, reqID, chatID, msg.Text)
+	h.onText(ctx, log, reqID, updateID, chatID, msg.Text)
 }
 
 // onCommand выполняет команды /start, /settings, /reset и переключение режимов.
@@ -133,6 +139,12 @@ func (h *Handler) onCommand(ctx context.Context, log *slog.Logger, chatID int64,
 			return
 		}
 		h.reply(ctx, log, chatID, resetText(st, mode), nil)
+	case "tools":
+		h.onTools(ctx, log, chatID)
+	case "timezone":
+		h.onTimezone(ctx, log, chatID, args)
+	case "why":
+		h.onWhy(ctx, log, chatID)
 	default:
 		// Имя команды совпадает с ID режима (/study, /translate, /review) — переключаем.
 		if _, ok := modes.Get(cmd); ok {
@@ -163,16 +175,21 @@ func (h *Handler) setTemperature(ctx context.Context, log *slog.Logger, chatID i
 }
 
 // onText — обычный вопрос: отправить модели и вернуть ответ пользователю.
-func (h *Handler) onText(ctx context.Context, log *slog.Logger, reqID string, chatID int64, text string) {
+func (h *Handler) onText(ctx context.Context, log *slog.Logger, reqID string, updateID, chatID int64, text string) {
 	// Общий срок на весь ответ, включая повторы запроса к модели.
 	ctx, cancel := context.WithTimeout(ctx, h.askTimeout)
 	defer cancel()
 	// Пока модель думает, в чате висит «печатает…».
 	stopTyping := h.typing(ctx, chatID)
-	reply, err := h.svc.Ask(ctx, chatID, text, reqID)
+	reply, err := h.svc.AskUpdate(ctx, chatID, updateID, text, reqID)
 	stopTyping()
 	if err != nil {
 		h.fail(ctx, log, chatID, err)
+		return
+	}
+	// Подготовленное напоминание: параметры и кнопки подтверждения.
+	if reply.Confirm != nil {
+		h.reply(ctx, log, chatID, reply.Text, confirmButtons(reply.Confirm.ID))
 		return
 	}
 	out := reply.Text
@@ -201,13 +218,24 @@ func (h *Handler) replyFormatted(ctx context.Context, log *slog.Logger, chatID i
 	return true
 }
 
-// onCallback — нажатие кнопки temperature под сообщением /settings.
-func (h *Handler) onCallback(ctx context.Context, log *slog.Logger, cq *models.CallbackQuery) {
+// onCallback — нажатие кнопки: temperature (/settings) или подтверждение напоминания.
+func (h *Handler) onCallback(ctx context.Context, log *slog.Logger, reqID string, cq *models.CallbackQuery) {
 	msg := cq.Message.Message
-	// Принимаем только кнопки из личного чата этого же пользователя и только наши.
+	// Принимаем только кнопки из личного чата этого же пользователя.
 	// Данные кнопки приходят от клиента — их можно подделать, поэтому проверяем.
-	if msg == nil || msg.Chat.Type != models.ChatTypePrivate || msg.Chat.ID != cq.From.ID ||
-		!strings.HasPrefix(cq.Data, temperaturePrefix) {
+	if msg == nil || msg.Chat.Type != models.ChatTypePrivate || msg.Chat.ID != cq.From.ID {
+		h.answer(ctx, log, cq.ID, "")
+		return
+	}
+	switch {
+	case strings.HasPrefix(cq.Data, confirmPrefix):
+		h.onConfirm(ctx, log, reqID, cq, strings.TrimPrefix(cq.Data, confirmPrefix))
+		//add_reminder
+		return
+	case strings.HasPrefix(cq.Data, cancelPrefix):
+		h.onCancel(ctx, log, cq, strings.TrimPrefix(cq.Data, cancelPrefix))
+		return
+	case !strings.HasPrefix(cq.Data, temperaturePrefix):
 		h.answer(ctx, log, cq.ID, "")
 		return
 	}

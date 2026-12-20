@@ -20,8 +20,10 @@ import (
 	"itmo-tg-ai/internal/health"
 	"itmo-tg-ai/internal/llm"
 	"itmo-tg-ai/internal/logging"
+	"itmo-tg-ai/internal/mcpclient"
 	"itmo-tg-ai/internal/storage"
 	"itmo-tg-ai/internal/telegram"
+	"itmo-tg-ai/internal/trust"
 )
 
 // main — точка входа программы. Разбирает аргументы, загружает настройки,
@@ -117,15 +119,39 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 
 	// 4. Сервис ассистента — бизнес-логика. Получает хранилище и модель через
 	// интерфейсы, поэтому в тестах их можно подменить заглушками.
-	svc := assistant.NewService(storage.NewStore(pool), completer, assistant.Limits{
+	store := storage.NewStore(pool)
+	svc := assistant.NewService(store, completer, assistant.Limits{
 		MaxMessages: cfg.HistoryMaxMessages,
 		MaxChars:    cfg.HistoryMaxChars,
 	}, log)
 
-	// Общий срок ответа: все попытки обращения к модели плюс запас на БД.
-	askTimeout := time.Duration(cfg.LLMMaxRetries+1)*(cfg.LLMTimeout+time.Second) + 10*time.Second
+	// 5. MCP (ЛР2): бот запускает собственный MCP-сервер дочерним процессом (stdio).
+	// Секрет подписи владельца знают только бот и этот процесс. Серверу передаются
+	// только нужные ему переменные — без токена Telegram и ключа LLM.
+	secret := cfg.MCPTrustSecret
+	if secret == "" {
+		secret = trust.NewSecret()
+	}
+	serverEnv := map[string]string{"MCP_TRUST_SECRET": secret}
+	for k, v := range cfg.MCPServerEnv {
+		serverEnv[k] = v
+	}
+	tools := mcpclient.New(mcpclient.CommandDialer(cfg.MCPServerCommand, serverEnv, os.Stderr), log)
+	defer tools.Close()
+	if err := tools.Connect(ctx); err != nil {
+		// Не фатально: бот отвечает без инструментов и сообщает об этом, когда они нужны.
+		log.Warn("MCP-сервер недоступен, бот работает без инструментов", "command", cfg.MCPServerCommand, "error", err)
+	}
+	if err := svc.EnableAgent(assistant.AgentOptions{Store: store, Tools: tools, TrustSecret: secret,
+		DefaultZone: cfg.AgentDefaultTimezone}); err != nil {
+		return err
+	}
 
-	// 5. Telegram: обработчик сообщений и сам клиент Bot API.
+	// Общий срок ответа: до MaxLLMRounds обращений к модели (с повторами),
+	// MCP-вызовы и запас на БД.
+	askTimeout := time.Duration(assistant.MaxLLMRounds*(cfg.LLMMaxRetries+1))*(cfg.LLMTimeout+time.Second) + 30*time.Second
+
+	// 6. Telegram: обработчик сообщений и сам клиент Bot API.
 	// Они ссылаются друг на друга: бот вызывает обработчик для каждого update,
 	// а обработчик через бота отправляет ответы. Поэтому сначала создаём
 	// обработчик без отправителя (nil), потом бота, потом связываем их.
@@ -136,7 +162,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	handler.SetSender(telegram.BotSender{B: b})
 
-	// 6. Проверки Telegram при запуске — не дольше 30 секунд.
+	// 7. Проверки Telegram при запуске — не дольше 30 секунд.
 	initCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	// getMe проверяет токен и сетевой доступ к Telegram (в т.ч. через прокси).
@@ -157,13 +183,13 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		log.Warn("не удалось обновить меню команд", "error", err)
 	}
 
-	// 7. Служебный /health на 127.0.0.1: проверяет БД и то, что polling работает.
+	// 8. Служебный /health на 127.0.0.1: проверяет БД и то, что polling работает.
 	state := &health.State{Ping: func(ctx context.Context) error { return storage.Ping(ctx, pool) }}
 	if err := health.Serve(ctx, state, cfg.HealthPort); err != nil {
 		return err
 	}
 
-	// 8. Запуск. b.Start внутри крутит бесконечный цикл getUpdates (long polling)
+	// 9. Запуск. b.Start внутри крутит бесконечный цикл getUpdates (long polling)
 	// и воркеров, которые вызывают handler.Handle для каждого сообщения.
 	// Здесь run «застревает» до отмены ctx, поэтому программа не завершается.
 	log.Info("Telegram доступен, запускаю polling", "bot", "@"+me.Username, "model", cfg.LLMModel)

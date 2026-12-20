@@ -4,10 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
+	"unicode"
 
 	"itmo-tg-ai/internal/assistant"
 	"itmo-tg-ai/internal/domain"
 	"itmo-tg-ai/internal/llm"
+	"itmo-tg-ai/internal/mcpclient"
 	"itmo-tg-ai/internal/modes"
 )
 
@@ -32,6 +35,10 @@ func startText(active modes.Mode) string {
 	b.WriteString("\nНастройки:\n")
 	b.WriteString("/settings — режим, модель и temperature\n")
 	b.WriteString("/reset — очистить историю диалога\n\n")
+	b.WriteString("Агент (погода, расписание, напоминания):\n")
+	b.WriteString("/tools — какие действия доступны через MCP\n")
+	b.WriteString("/timezone — часовой пояс для напоминаний\n")
+	b.WriteString("/why — почему агент выбрал последнее действие\n\n")
 	fmt.Fprintf(&b, "Активный режим — «%s». Просто напишите сообщение.", active.Title)
 	return b.String()
 }
@@ -82,5 +89,112 @@ func errorText(err error) string {
 		return "Модель вернула пустой или некорректный ответ. Попробуйте переформулировать запрос."
 	default:
 		return textInternalError
+	}
+}
+
+// ---- ЛР2 ----
+
+const (
+	textToolsUnavailable  = "Инструменты сейчас недоступны: MCP-сервер не отвечает. Обычные вопросы по-прежнему работают."
+	textBadTimezone       = "Неизвестный часовой пояс. Укажите имя из базы IANA в формате Регион/Город, например /timezone Europe/Moscow или /timezone Asia/Yekaterinburg."
+	textNoDecisions       = "Запросов к агенту ещё не было. Напишите, например: «Какая погода в Казани?»."
+	textReminderCancelled = "Напоминание отменено. Ничего не создано."
+	textReminderFailed    = "Не удалось создать напоминание: сервис напоминаний сейчас недоступен. Напоминание не создано — нажмите «Подтвердить» ещё раз чуть позже."
+)
+
+// toolsText — ответ на /tools. Список и пометки пришли от MCP-сервера.
+func toolsText(tools []mcpclient.ToolInfo) string {
+	var b strings.Builder
+	b.WriteString("Доступные инструменты:\n")
+	for _, t := range tools {
+		kind := "чтение"
+		if !t.ReadOnly {
+			kind = "изменение, нужно подтверждение"
+		}
+		title := t.Title
+		if title == "" {
+			title = t.Description
+		}
+		r := []rune(title)
+		if len(r) > 0 {
+			r[0] = unicode.ToLower(r[0]) // первая буква строчная: «текущая погода»
+		}
+		fmt.Fprintf(&b, "• %s — %s (%s)\n", t.Name, string(r), kind)
+	}
+	b.WriteString("\nПросто напишите запрос: «погода в Казани», «пары завтра», «напомни в пятницу в 10:00 сдать лабу».")
+	return b.String()
+}
+
+func timezoneShowText(tz string, now time.Time) string {
+	if tz == "" {
+		return "Часовой пояс не задан. Задайте его, чтобы создавать напоминания: /timezone Europe/Moscow"
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return "Часовой пояс: " + tz
+	}
+	return fmt.Sprintf("Часовой пояс: %s\nСейчас там: %s", tz, now.In(loc).Format("02.01.2006 15:04 (UTC-07:00)"))
+}
+
+func timezoneSetText(loc *time.Location, now time.Time) string {
+	return fmt.Sprintf("Часовой пояс сохранён: %s\nСейчас там: %s\nЕсли время неверное, укажите другую зону.",
+		loc, now.In(loc).Format("02.01.2006 15:04 (UTC-07:00)"))
+}
+
+// whyText — /why. Только безопасные поля аудита: без ID, промптов и истории.
+func whyText(e domain.AuditEvent, tz string) string {
+	at := e.At
+	zone := "UTC"
+	if loc, err := time.LoadLocation(tz); tz != "" && err == nil {
+		at, zone = at.In(loc), tz
+	} else {
+		at = at.UTC()
+	}
+	action := map[domain.AgentAction]string{
+		domain.AgentRespond:  "ответ без инструмента",
+		domain.AgentClarify:  "уточнение у пользователя",
+		domain.AgentCallTool: "вызов инструмента",
+		domain.AgentLimit:    "остановка: превышен лимит шагов",
+		domain.AgentError:    "ошибка обработки",
+	}[e.Action]
+	if e.Tool != "" {
+		action += " " + e.Tool
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Последний запрос: %s (%s)\nДействие: %s\n", at.Format("02.01.2006 15:04"), zone, action)
+	if e.ArgsSummary != "" {
+		fmt.Fprintf(&b, "Аргументы: %s\n", e.ArgsSummary)
+	}
+	fmt.Fprintf(&b, "Проверка: %s\nВыполнение: %s\n", e.Validation, e.Execution)
+	if e.Reason != "" {
+		fmt.Fprintf(&b, "Причина: %s\n", e.Reason)
+	}
+	fmt.Fprintf(&b, "Длительность: %d мс", e.Duration.Milliseconds())
+	return b.String()
+}
+
+func reminderCreatedText(r domain.Reminder) string {
+	prefix := "Напоминание создано"
+	if !r.Created {
+		prefix = "Напоминание уже было создано"
+	}
+	return fmt.Sprintf("%s: №%d\n%s\n%s (%s, UTC%s)\nОтправка напоминаний появится в следующей версии бота.",
+		prefix, r.ID, r.Text, r.RemindAt.Format("02.01.2006 15:04"), r.Timezone, r.RemindAt.Format("-07:00"))
+}
+
+func actionStateText(e *domain.ActionStateError) string {
+	switch e.Status {
+	case domain.ActionDone:
+		return fmt.Sprintf("Это напоминание уже создано (№%d). Повторно не создаю.", e.ReminderID)
+	case domain.ActionExecuting:
+		return "Напоминание уже создаётся. Подождите пару секунд."
+	case domain.ActionExpired:
+		return "Подтверждение истекло (действует 5 минут). Напишите запрос на напоминание ещё раз."
+	case domain.ActionCancelled:
+		return "Это напоминание уже отменено."
+	case domain.ActionSuperseded:
+		return "Это подтверждение устарело: вы подготовили другое напоминание. Используйте кнопки под последним сообщением."
+	default:
+		return "Действие не найдено."
 	}
 }

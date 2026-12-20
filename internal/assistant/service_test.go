@@ -62,7 +62,7 @@ func TestAskSendsActiveModeInstructionHistoryAndParams(t *testing.T) {
 	if req.Temperature != 0.3 || req.RequestID != "req-1" {
 		t.Errorf("temperature=%v request_id=%q", req.Temperature, req.RequestID)
 	}
-	if got := store.History(alice); len(got) != 4 || got[3] != Assistant("ответ модели") {
+	if got := store.History(alice); len(got) != 4 || !reflect.DeepEqual(got[3], Assistant("ответ модели")) {
 		t.Errorf("история после ответа = %#v", got)
 	}
 }

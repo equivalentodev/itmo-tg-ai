@@ -28,6 +28,16 @@ type Request struct {
 	Messages    []domain.Message // инструкция + примеры + история + текущий вопрос
 	Temperature float64
 	RequestID   string // случайный ID для связывания записей в логе
+	// Tools — схемы инструментов для нативного tool calling (ЛР2). Пусто — обычный ответ.
+	Tools []Tool
+}
+
+// Tool — описание функции для модели. Parameters — JSON Schema аргументов,
+// полученная от MCP-сервера (tools/list), без изменений.
+type Tool struct {
+	Name        string
+	Description string
+	Parameters  json.RawMessage
 }
 
 // Usage — расход токенов, который сообщает API (нужен для эксперимента и логов).
@@ -40,6 +50,9 @@ type Usage struct {
 // Response — успешный ответ модели.
 type Response struct {
 	Text string
+	// ToolCalls — структурированные вызовы инструментов из поля tool_calls.
+	// Решение модели берётся только отсюда, а не из текста ответа.
+	ToolCalls []domain.ToolCall
 	// Truncated — модель остановилась по лимиту выходных токенов.
 	Truncated bool
 	Usage     Usage
@@ -178,9 +191,33 @@ func (c *Client) Complete(ctx context.Context, req Request) (Response, error) {
 // Структуры ниже повторяют JSON-формат Chat Completions API.
 
 // chatMessage — сообщение в теле запроса: {"role": "user", "content": "..."}.
+// У ответа модели с вызовом инструмента content может быть null, у результата
+// инструмента (role=tool) есть tool_call_id.
 type chatMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string         `json:"role"`
+	Content    *string        `json:"content"`
+	ToolCalls  []chatToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string         `json:"tool_call_id,omitempty"`
+}
+
+// chatToolCall — вызов функции в формате Chat Completions.
+type chatToolCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"` // всегда "function"
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"` // JSON-объект строкой
+	} `json:"function"`
+}
+
+// chatTool — описание функции в запросе.
+type chatTool struct {
+	Type     string `json:"type"` // "function"
+	Function struct {
+		Name        string          `json:"name"`
+		Description string          `json:"description,omitempty"`
+		Parameters  json.RawMessage `json:"parameters"`
+	} `json:"function"`
 }
 
 // chatRequest — тело POST /chat/completions.
@@ -189,13 +226,16 @@ type chatRequest struct {
 	Messages    []chatMessage `json:"messages"`
 	Temperature float64       `json:"temperature"` // без omitempty: 0.0 тоже должна уйти в запрос
 	MaxTokens   int           `json:"max_tokens"`
+	Tools       []chatTool    `json:"tools,omitempty"`
+	ToolChoice  string        `json:"tool_choice,omitempty"` // "auto": модель сама решает, нужен ли инструмент
 }
 
 // chatResponse — нужные нам поля ответа. Лишние поля JSON просто игнорируются.
 type chatResponse struct {
 	Choices []struct {
 		Message struct {
-			Content *string `json:"content"` // указатель: отличаем null от пустой строки
+			Content   *string        `json:"content"` // указатель: отличаем null от пустой строки
+			ToolCalls []chatToolCall `json:"tool_calls"`
 		} `json:"message"`
 		FinishReason string `json:"finish_reason"` // "stop" — закончил сам, "length" — упёрся в лимит
 	} `json:"choices"`
@@ -215,7 +255,26 @@ func (c *Client) once(ctx context.Context, req Request) (Response, error) {
 		MaxTokens:   c.opts.MaxOutputTokens,
 	}
 	for _, m := range req.Messages {
-		body.Messages = append(body.Messages, chatMessage{Role: string(m.Role), Content: m.Content})
+		cm := chatMessage{Role: string(m.Role), ToolCallID: m.ToolCallID}
+		content := m.Content
+		// У сообщения с вызовами инструментов текст может отсутствовать (null).
+		if content != "" || len(m.ToolCalls) == 0 {
+			cm.Content = &content
+		}
+		for _, tc := range m.ToolCalls {
+			var c chatToolCall
+			c.ID, c.Type, c.Function.Name, c.Function.Arguments = tc.ID, "function", tc.Name, tc.Arguments
+			cm.ToolCalls = append(cm.ToolCalls, c)
+		}
+		body.Messages = append(body.Messages, cm)
+	}
+	for _, t := range req.Tools {
+		var ct chatTool
+		ct.Type, ct.Function.Name, ct.Function.Description, ct.Function.Parameters = "function", t.Name, t.Description, t.Parameters
+		body.Tools = append(body.Tools, ct)
+	}
+	if len(body.Tools) > 0 {
+		body.ToolChoice = "auto"
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {
@@ -278,12 +337,19 @@ func (c *Client) once(ctx context.Context, req Request) (Response, error) {
 	if choice.Message.Content != nil {
 		text = strings.TrimSpace(*choice.Message.Content)
 	}
+	var calls []domain.ToolCall
+	for _, tc := range choice.Message.ToolCalls {
+		if tc.Function.Name == "" {
+			return Response{}, &Error{Kind: ErrBadResponse, cause: errors.New("tool_call без имени функции")}
+		}
+		calls = append(calls, domain.ToolCall{ID: tc.ID, Name: tc.Function.Name, Arguments: tc.Function.Arguments})
+	}
 	// Пустой ответ (например, модель потратила все токены на рассуждения) — ошибка,
-	// пустое сообщение пользователю не отправляем.
-	if text == "" {
+	// пустое сообщение пользователю не отправляем. Вызов инструмента без текста — норма.
+	if text == "" && len(calls) == 0 {
 		return Response{}, &Error{Kind: ErrEmpty, cause: fmt.Errorf("finish_reason=%q", choice.FinishReason)}
 	}
-	return Response{Text: text, Truncated: choice.FinishReason == "length", Usage: parsed.Usage}, nil
+	return Response{Text: text, ToolCalls: calls, Truncated: choice.FinishReason == "length", Usage: parsed.Usage}, nil
 }
 
 // Максимальная пауза перед повтором: дольше пользователь ждать не должен.

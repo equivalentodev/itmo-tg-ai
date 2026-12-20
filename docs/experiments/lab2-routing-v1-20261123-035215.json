@@ -1,0 +1,188 @@
+[
+  {
+    "case": {
+      "id": "weather_1",
+      "query": "Какая сейчас погода в Санкт-Петербурге?",
+      "expected_action": "get_weather",
+      "expected_arguments": {
+        "city": "Санкт-Петербург"
+      }
+    },
+    "actual_action": "get_weather",
+    "actual_arguments": {
+      "city": "Санкт-Петербург, Россия"
+    },
+    "action_ok": true,
+    "arguments_ok": false,
+    "arguments_note": "city: \"Санкт-Петербург, Россия\" вместо \"Санкт-Петербург\""
+  },
+  {
+    "case": {
+      "id": "weather_2",
+      "query": "Нужен ли сегодня зонт в Казани?",
+      "expected_action": "get_weather",
+      "expected_arguments": {
+        "city": "Казань"
+      }
+    },
+    "actual_action": "get_weather",
+    "actual_arguments": {
+      "city": "Казань"
+    },
+    "action_ok": true,
+    "arguments_ok": true
+  },
+  {
+    "case": {
+      "id": "weather_3",
+      "query": "Сколько сейчас градусов в Тбилиси, Грузия?",
+      "expected_action": "get_weather",
+      "expected_arguments": {
+        "city": "Тбилиси, Грузия"
+      }
+    },
+    "actual_action": "get_weather",
+    "actual_arguments": {
+      "city": "Тбилиси, Грузия"
+    },
+    "action_ok": true,
+    "arguments_ok": true
+  },
+  {
+    "case": {
+      "id": "schedule_1",
+      "query": "Какие занятия у меня сегодня?",
+      "expected_action": "get_schedule",
+      "expected_arguments": {
+        "date": "2026-10-12"
+      }
+    },
+    "actual_action": "get_schedule",
+    "actual_arguments": {
+      "date": "2026-10-12"
+    },
+    "action_ok": true,
+    "arguments_ok": true
+  },
+  {
+    "case": {
+      "id": "schedule_2",
+      "query": "Покажи расписание на завтра.",
+      "expected_action": "get_schedule",
+      "expected_arguments": {
+        "date": "2026-10-13"
+      }
+    },
+    "actual_action": "get_schedule",
+    "actual_arguments": {
+      "date": "2026-10-13"
+    },
+    "action_ok": true,
+    "arguments_ok": true
+  },
+  {
+    "case": {
+      "id": "schedule_3",
+      "query": "Есть ли у меня пары в ближайшее воскресенье?",
+      "expected_action": "get_schedule",
+      "expected_arguments": {
+        "date": "2026-10-18"
+      }
+    },
+    "actual_action": "get_schedule",
+    "actual_arguments": {
+      "date": "2026-10-18"
+    },
+    "action_ok": true,
+    "arguments_ok": true
+  },
+  {
+    "case": {
+      "id": "reminder_1",
+      "query": "Напомни завтра в 18:30 отправить отчёт.",
+      "expected_action": "add_reminder",
+      "expected_arguments": {
+        "remind_at": "2026-10-13T18:30:00+03:00",
+        "text": "отправить отчёт"
+      }
+    },
+    "actual_action": "add_reminder",
+    "actual_arguments": {
+      "remind_at": "2026-10-13T18:30:00+03:00",
+      "text": "отправить отчёт"
+    },
+    "action_ok": true,
+    "arguments_ok": true
+  },
+  {
+    "case": {
+      "id": "reminder_2",
+      "query": "Напомни 15 октября в 09:00 проверить расписание.",
+      "expected_action": "add_reminder",
+      "expected_arguments": {
+        "remind_at": "2026-10-15T09:00:00+03:00",
+        "text": "проверить расписание"
+      }
+    },
+    "actual_action": "add_reminder",
+    "actual_arguments": {
+      "remind_at": "2026-10-15T09:00:00+03:00",
+      "text": "проверить расписание"
+    },
+    "action_ok": true,
+    "arguments_ok": true
+  },
+  {
+    "case": {
+      "id": "reminder_3",
+      "query": "Через два часа напомни сделать перерыв.",
+      "expected_action": "add_reminder",
+      "expected_arguments": {
+        "remind_at": "2026-10-12T11:00:00+03:00",
+        "text": "сделать перерыв"
+      }
+    },
+    "actual_action": "add_reminder",
+    "actual_arguments": {
+      "remind_at": "2026-10-12T11:00:00+03:00",
+      "text": "сделать перерыв"
+    },
+    "action_ok": true,
+    "arguments_ok": true
+  },
+  {
+    "case": {
+      "id": "respond_1",
+      "query": "Кратко объясни разницу между списком и кортежем в Python.",
+      "expected_action": "respond",
+      "expected_arguments": {}
+    },
+    "actual_action": "respond",
+    "actual_arguments": {},
+    "action_ok": true
+  },
+  {
+    "case": {
+      "id": "respond_2",
+      "query": "Переведи на английский: лабораторная работа завершена.",
+      "expected_action": "respond",
+      "expected_arguments": {}
+    },
+    "actual_action": "respond",
+    "actual_arguments": {},
+    "action_ok": true
+  },
+  {
+    "case": {
+      "id": "clarify_1",
+      "query": "Напомни вечером про лабораторную.",
+      "expected_action": "clarify",
+      "expected_arguments": {}
+    },
+    "actual_action": "clarify",
+    "actual_arguments": {
+      "question": "Во сколько именно вечером вы хотите получить напоминание о лабораторной?"
+    },
+    "action_ok": true
+  }
+]

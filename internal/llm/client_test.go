@@ -63,11 +63,10 @@ func TestCompleteSendsModelMessagesAndParams(t *testing.T) {
 	if path != "/v1/chat/completions" || auth != "Bearer "+testKey {
 		t.Errorf("path=%q auth=%q", path, auth)
 	}
-	want := chatRequest{Model: "m-1", Temperature: 0.3, MaxTokens: 256, Messages: []chatMessage{
-		{Role: "system", Content: "инструкция"}, {Role: "user", Content: "вопрос"},
-	}}
-	if got.Model != want.Model || got.Temperature != want.Temperature || got.MaxTokens != want.MaxTokens ||
-		len(got.Messages) != 2 || got.Messages[0] != want.Messages[0] || got.Messages[1] != want.Messages[1] {
+	if got.Model != "m-1" || got.Temperature != 0.3 || got.MaxTokens != 256 || len(got.Messages) != 2 ||
+		got.Messages[0].Role != "system" || *got.Messages[0].Content != "инструкция" ||
+		got.Messages[1].Role != "user" || *got.Messages[1].Content != "вопрос" ||
+		got.Tools != nil || got.ToolChoice != "" {
 		t.Errorf("тело запроса = %+v", got)
 	}
 }
@@ -217,5 +216,46 @@ func TestRetryDelay(t *testing.T) {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCompleteWithToolCalling(t *testing.T) {
+	// Arrange: модель отвечает вызовом инструмента без текста (content: null).
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":null,"tool_calls":[
+			{"id":"call_1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Казань\"}"}}]},
+			"finish_reason":"tool_calls"}]}`)
+	}))
+	defer srv.Close()
+	c := newTestClient(t, srv.URL, time.Second, 0)
+	params := json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)
+
+	// Act: история с предыдущим вызовом и его результатом.
+	resp, err := c.Complete(context.Background(), Request{
+		Messages: []domain.Message{
+			{Role: domain.RoleUser, Content: "погода?"},
+			{Role: domain.RoleAssistant, ToolCalls: []domain.ToolCall{{ID: "c0", Name: "get_schedule", Arguments: `{}`}}},
+			{Role: domain.RoleTool, ToolCallID: "c0", Content: `{"data":1}`},
+		},
+		Tools: []Tool{{Name: "get_weather", Description: "погода", Parameters: params}},
+	})
+
+	// Assert: вызов взят из структурированного поля, а не из текста.
+	if err != nil || len(resp.ToolCalls) != 1 || resp.ToolCalls[0].Name != "get_weather" ||
+		resp.ToolCalls[0].Arguments != `{"city":"Казань"}` || resp.ToolCalls[0].ID != "call_1" {
+		t.Fatalf("resp=%+v err=%v", resp, err)
+	}
+	tools := got["tools"].([]any)
+	fn := tools[0].(map[string]any)["function"].(map[string]any)
+	if got["tool_choice"] != "auto" || fn["name"] != "get_weather" || fn["parameters"].(map[string]any)["required"] == nil {
+		t.Errorf("tools в запросе: %v", got["tools"])
+	}
+	msgs := got["messages"].([]any)
+	asst := msgs[1].(map[string]any)
+	tool := msgs[2].(map[string]any)
+	if asst["content"] != nil || asst["tool_calls"] == nil || tool["role"] != "tool" || tool["tool_call_id"] != "c0" {
+		t.Errorf("сообщения: %v", msgs)
 	}
 }

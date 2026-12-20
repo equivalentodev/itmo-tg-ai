@@ -43,6 +43,11 @@ services:
       HISTORY_MAX_CHARS: ${HISTORY_MAX_CHARS:-16000}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       HEALTH_PORT: ${HEALTH_PORT:-8080}
+      MCP_SERVER_COMMAND: /mcp-server
+      MCP_TRUST_SECRET: ${MCP_TRUST_SECRET:-}
+      AGENT_DEFAULT_TIMEZONE: ${AGENT_DEFAULT_TIMEZONE:-Europe/Moscow}
+      SCHEDULE_FILE: /data/schedule.json
+      WEATHER_TIMEOUT_SECONDS: ${WEATHER_TIMEOUT_SECONDS:-5}
     depends_on:
       db:
         condition: service_healthy

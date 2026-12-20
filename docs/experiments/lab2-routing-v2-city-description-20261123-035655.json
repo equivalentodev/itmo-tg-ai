@@ -1,0 +1,18 @@
+[
+  {
+    "case": {
+      "id": "weather_1",
+      "query": "Какая сейчас погода в Санкт-Петербурге?",
+      "expected_action": "get_weather",
+      "expected_arguments": {
+        "city": "Санкт-Петербург"
+      }
+    },
+    "actual_action": "get_weather",
+    "actual_arguments": {
+      "city": "Санкт-Петербург"
+    },
+    "action_ok": true,
+    "arguments_ok": true
+  }
+]

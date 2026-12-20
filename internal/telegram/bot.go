@@ -117,6 +117,9 @@ func RegisterCommands(ctx context.Context, b *bot.Bot) error {
 	cmds = append(cmds,
 		models.BotCommand{Command: "settings", Description: "режим, модель и temperature"},
 		models.BotCommand{Command: "reset", Description: "очистить историю диалога"},
+		models.BotCommand{Command: "tools", Description: "инструменты агента (MCP)"},
+		models.BotCommand{Command: "timezone", Description: "часовой пояс для напоминаний"},
+		models.BotCommand{Command: "why", Description: "почему агент так решил"},
 	)
 	_, err := b.SetMyCommands(ctx, &bot.SetMyCommandsParams{Commands: cmds})
 	return err

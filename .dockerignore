@@ -9,3 +9,5 @@
 **/.env*
 **/*.pem
 **/id_*
+!data/
+!data/schedule.json

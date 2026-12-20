@@ -49,6 +49,9 @@ func (e *InputTooLongError) Error() string {
 type Reply struct {
 	Text      string
 	Truncated bool // ответ оборван по лимиту токенов — Telegram-слой добавит пометку
+	// Confirm — подготовленное напоминание: Telegram-слой добавит кнопки
+	// «Подтвердить» / «Отменить» (ЛР2).
+	Confirm *domain.PendingAction
 }
 
 // Service — бизнес-логика ассистента.
@@ -58,6 +61,7 @@ type Service struct {
 	limits Limits
 	log    *slog.Logger
 	locks  sync.Map // chatID → *sync.Mutex
+	agent  *agent   // nil — агент ЛР2 не включён
 }
 
 // NewService собирает сервис из зависимостей. log == nil — логи не пишутся (удобно в тестах).

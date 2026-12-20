@@ -75,3 +75,60 @@ func TestSecretsIncludeProxyPassword(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPServerEnvExcludesBotSecrets(t *testing.T) {
+	// Arrange: в окружении бота есть и секреты Telegram/LLM, и настройки сервера.
+	v := valid()
+	v["SCHEDULE_FILE"] = "data/other.json"
+
+	// Act
+	c, err := Parse(v)
+
+	// Assert: серверу уходит только нужное (принцип наименьших привилегий).
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.MCPServerEnv["SCHEDULE_FILE"] != "data/other.json" || c.MCPServerEnv["POSTGRES_PASSWORD"] != "db-secret" {
+		t.Errorf("env сервера: %v", c.MCPServerEnv)
+	}
+	for _, secret := range []string{"BOT_TOKEN", "LLM_API_KEY", "LLM_BASE_URL"} {
+		if _, ok := c.MCPServerEnv[secret]; ok {
+			t.Errorf("%s передаётся MCP-серверу", secret)
+		}
+	}
+	if c.MCPServerCommand != "bin/mcp-server" || c.AgentDefaultTimezone != "Europe/Moscow" {
+		t.Errorf("значения по умолчанию: %q %q", c.MCPServerCommand, c.AgentDefaultTimezone)
+	}
+}
+
+func TestParseRejectsBadAgentSettings(t *testing.T) {
+	for key, value := range map[string]string{
+		"MCP_TRUST_SECRET":       "short",
+		"AGENT_DEFAULT_TIMEZONE": "MSK+3",
+	} {
+		v := valid()
+		v[key] = value
+		_, err := Parse(v)
+		if err == nil || !strings.HasPrefix(err.Error(), key+":") || strings.Contains(err.Error(), value) {
+			t.Errorf("%s=%q: %v", key, value, err)
+		}
+	}
+}
+
+func TestParseMCPServer(t *testing.T) {
+	c, err := ParseMCPServer(map[string]string{"POSTGRES_PASSWORD": "p"})
+	if err != nil || c.ScheduleFile != "data/schedule.json" || c.WeatherTimeout != 5*time.Second ||
+		c.DevOwnerID != 0 {
+		t.Fatalf("%+v %v", c, err)
+	}
+	for key, value := range map[string]string{
+		"WEATHER_FORECAST_URL":    "ftp://x",
+		"WEATHER_TIMEOUT_SECONDS": "0",
+		"MCP_TRUST_SECRET":        "short",
+		"MCP_DEV_OWNER_ID":        "-1",
+	} {
+		if _, err := ParseMCPServer(map[string]string{key: value}); err == nil {
+			t.Errorf("%s=%q должно быть отклонено", key, value)
+		}
+	}
+}
