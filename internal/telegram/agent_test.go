@@ -159,7 +159,7 @@ func TestReminderConfirmationFlow(t *testing.T) {
 		t.Fatalf("вызовов add_reminder: %d", len(tools.calls))
 	}
 	assertTexts(t, got[len(got)-2:],
-		"Напоминание создано: №7\nотчёт\n13.10.2026 18:30 (Europe/Moscow, UTC+03:00)\nОтправка напоминаний появится в следующей версии бота.",
+		"Напоминание создано: №7\nотчёт\n13.10.2026 18:30 (Europe/Moscow, UTC+03:00)",
 		"Это напоминание уже создано (№7). Повторно не создаю.")
 }
 

@@ -120,6 +120,11 @@ func RegisterCommands(ctx context.Context, b *bot.Bot) error {
 		models.BotCommand{Command: "tools", Description: "инструменты агента (MCP)"},
 		models.BotCommand{Command: "timezone", Description: "часовой пояс для напоминаний"},
 		models.BotCommand{Command: "why", Description: "почему агент так решил"},
+		models.BotCommand{Command: "city", Description: "выбрать город для сводки"},
+		models.BotCommand{Command: "briefing_on", Description: "включить сводку в 08:00"},
+		models.BotCommand{Command: "briefing_off", Description: "отключить сводку"},
+		models.BotCommand{Command: "notifications", Description: "настройки уведомлений"},
+		models.BotCommand{Command: "trace", Description: "просмотреть трассу запроса"},
 	)
 	_, err := b.SetMyCommands(ctx, &bot.SetMyCommandsParams{Commands: cmds})
 	return err

@@ -63,6 +63,7 @@ type ReminderRepo interface {
 
 // Deps — зависимости сервера.
 type Deps struct {
+	Materials   bool
 	Weather     WeatherProvider
 	Schedule    *Schedule
 	Reminders   ReminderRepo     // nil — add_reminder возвращает ошибку (сервер без БД)
@@ -207,6 +208,11 @@ func New(d Deps) (*mcp.Server, error) {
 		Description: "Занятия с понедельника по воскресенье текущей недели, сгруппированные по датам.",
 		MIMEType:    "application/json",
 	}, h.week)
+	if d.Materials {
+		if err := registerMaterials(srv); err != nil {
+			return nil, err
+		}
+	}
 	return srv, nil
 }
 

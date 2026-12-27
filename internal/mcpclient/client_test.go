@@ -183,3 +183,41 @@ func TestReconnectIsRateLimited(t *testing.T) {
 		t.Fatalf("попыток запуска сервера: %d, want 1", attempts)
 	}
 }
+
+func TestDiscoveryRefreshesAfterListChanged(t *testing.T) {
+	srv := labServer(t)()
+	dial, _ := memDialer(t, func() *mcp.Server { return srv })
+	client := New(dial, nil)
+	t.Cleanup(func() { _ = client.Close() })
+	ctx := context.Background()
+	if err := client.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mcp.AddTool(srv, &mcp.Tool{Name: "new_read", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}},
+		func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, struct{}, error) {
+			return nil, struct{}{}, nil
+		})
+	// The SDK batches list_changed notifications before delivering them to the client.
+	ctx, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		tools, err := client.Tools(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tools) == 4 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("список инструментов не обновился")
+		case <-tick.C:
+		}
+	}
+	_, err := client.CallChecked(ctx, "new_read", json.RawMessage(`{}`), nil, false)
+	if codeOf(err) != "forbidden_tool" {
+		t.Fatalf("признак чтения не проверен: %v", err)
+	}
+}

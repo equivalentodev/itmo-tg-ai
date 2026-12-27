@@ -39,6 +39,8 @@ func startText(active modes.Mode) string {
 	b.WriteString("/tools — какие действия доступны через MCP\n")
 	b.WriteString("/timezone — часовой пояс для напоминаний\n")
 	b.WriteString("/why — почему агент выбрал последнее действие\n\n")
+	b.WriteString("/city — город для сводки · /briefing_on и /briefing_off — согласие\n")
+	b.WriteString("/notifications — настройки уведомлений · /trace last — диагностика\n\n")
 	fmt.Fprintf(&b, "Активный режим — «%s». Просто напишите сообщение.", active.Title)
 	return b.String()
 }
@@ -178,7 +180,7 @@ func reminderCreatedText(r domain.Reminder) string {
 	if !r.Created {
 		prefix = "Напоминание уже было создано"
 	}
-	return fmt.Sprintf("%s: №%d\n%s\n%s (%s, UTC%s)\nОтправка напоминаний появится в следующей версии бота.",
+	return fmt.Sprintf("%s: №%d\n%s\n%s (%s, UTC%s)",
 		prefix, r.ID, r.Text, r.RemindAt.Format("02.01.2006 15:04"), r.Timezone, r.RemindAt.Format("-07:00"))
 }
 

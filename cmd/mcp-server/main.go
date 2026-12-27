@@ -70,6 +70,7 @@ func run(ctx context.Context, cfg config.MCPServer, log *slog.Logger) error {
 	}
 
 	srv, err := mcpserver.New(mcpserver.Deps{
+		Materials: true,
 		Weather: mcpserver.NewWeatherClient(cfg.WeatherGeocodingURL, cfg.WeatherForecastURL,
 			cfg.WeatherTimeout, 1),
 		Schedule:    schedule,

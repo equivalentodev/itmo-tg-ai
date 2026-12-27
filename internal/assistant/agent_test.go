@@ -73,8 +73,9 @@ func (m *memReminders) count() int {
 // countingTools считает реальные MCP-вызовы.
 type countingTools struct {
 	assistant.Toolbox
-	calls atomic.Int32
-	fail  atomic.Bool // имитация разрыва с MCP-сервером на вызове
+	calls         atomic.Int32
+	fail          atomic.Bool // имитация разрыва с MCP-сервером на вызове
+	materialReply json.RawMessage
 }
 
 func (c *countingTools) Call(ctx context.Context, name string, args json.RawMessage, meta map[string]any) (json.RawMessage, error) {
@@ -82,7 +83,14 @@ func (c *countingTools) Call(ctx context.Context, name string, args json.RawMess
 		return nil, &mcpclient.Error{Code: mcpclient.CodeUnavailable, Msg: "broken pipe"}
 	}
 	c.calls.Add(1)
+	if name == mcpserver.ToolMaterials && c.materialReply != nil {
+		return c.materialReply, nil
+	}
 	return c.Toolbox.Call(ctx, name, args, meta)
+}
+
+func (c *countingTools) ReadDiscoveredResource(ctx context.Context, uri string) (string, error) {
+	return c.Toolbox.(*mcpclient.Client).ReadDiscoveredResource(ctx, uri)
 }
 
 type agentFixture struct {
@@ -96,9 +104,11 @@ type agentFixture struct {
 }
 
 type fixtureOpts struct {
-	schedule    string
-	weather     *fakeWeather
-	unavailable bool // MCP-сервер не запускается
+	schedule     string
+	weather      *fakeWeather
+	unavailable  bool // MCP-сервер не запускается
+	materials    bool
+	citySettings assistant.CitySettingsReader
 }
 
 func newAgent(t *testing.T, o fixtureOpts) *agentFixture {
@@ -121,7 +131,7 @@ func newAgent(t *testing.T, o fixtureOpts) *agentFixture {
 		if err != nil {
 			t.Fatal(err)
 		}
-		srv, err := mcpserver.New(mcpserver.Deps{Weather: o.weather, Schedule: sched, Reminders: reminders,
+		srv, err := mcpserver.New(mcpserver.Deps{Weather: o.weather, Schedule: sched, Reminders: reminders, Materials: o.materials,
 			TrustSecret: secret, Now: clock})
 		if err != nil {
 			t.Fatal(err)
@@ -135,7 +145,7 @@ func newAgent(t *testing.T, o fixtureOpts) *agentFixture {
 	tools := &countingTools{Toolbox: mcpclient.New(dial, nil)}
 	store, mem, fake := NewMemStore(), NewAgentMem(clock), &FakeLLM{}
 	svc := assistant.NewService(store, fake, assistant.Limits{MaxMessages: 20, MaxChars: 16000}, nil)
-	if err := svc.EnableAgent(assistant.AgentOptions{Store: mem, Tools: tools, TrustSecret: secret,
+	if err := svc.EnableAgent(assistant.AgentOptions{Store: mem, Tools: tools, TrustSecret: secret, CitySettings: o.citySettings,
 		DefaultZone: "Europe/Moscow", Now: clock}); err != nil {
 		t.Fatal(err)
 	}

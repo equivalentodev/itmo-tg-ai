@@ -21,6 +21,7 @@ import (
 	"itmo-tg-ai/internal/llm"
 	"itmo-tg-ai/internal/logging"
 	"itmo-tg-ai/internal/mcpclient"
+	"itmo-tg-ai/internal/mcpserver"
 	"itmo-tg-ai/internal/storage"
 	"itmo-tg-ai/internal/telegram"
 	"itmo-tg-ai/internal/trust"
@@ -143,13 +144,20 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		log.Warn("MCP-сервер недоступен, бот работает без инструментов", "command", cfg.MCPServerCommand, "error", err)
 	}
 	if err := svc.EnableAgent(assistant.AgentOptions{Store: store, Tools: tools, TrustSecret: secret,
-		DefaultZone: cfg.AgentDefaultTimezone}); err != nil {
+		DefaultZone: cfg.AgentDefaultTimezone, CitySettings: store}); err != nil {
 		return err
 	}
+	weatherConfig, err := config.ParseMCPServer(serverEnv)
+	if err != nil {
+		return err
+	}
+	svc.EnableSupervisor(store)
+	svc.EnableNotifications(store, mcpserver.NewWeatherClient(weatherConfig.WeatherGeocodingURL,
+		weatherConfig.WeatherForecastURL, weatherConfig.WeatherTimeout, 1))
 
 	// Общий срок ответа: до MaxLLMRounds обращений к модели (с повторами),
 	// MCP-вызовы и запас на БД.
-	askTimeout := time.Duration(assistant.MaxLLMRounds*(cfg.LLMMaxRetries+1))*(cfg.LLMTimeout+time.Second) + 30*time.Second
+	askTimeout := time.Duration((assistant.MaxLLMRounds+1)*(cfg.LLMMaxRetries+1))*(cfg.LLMTimeout+time.Second) + 30*time.Second
 
 	// 6. Telegram: обработчик сообщений и сам клиент Bot API.
 	// Они ссылаются друг на друга: бот вызывает обработчик для каждого update,
@@ -160,13 +168,14 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	handler.SetSender(telegram.BotSender{B: b})
+	sender := telegram.BotSender{B: b}
+	handler.SetSender(sender)
 
 	// 7. Проверки Telegram при запуске — не дольше 30 секунд.
 	initCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	// getMe проверяет токен и сетевой доступ к Telegram (в т.ч. через прокси).
-	me, err := b.GetMe(initCtx)
+	_, err = b.GetMe(initCtx)
 	if err != nil {
 		return fmt.Errorf("Telegram недоступен или токен неверен: %w", err)
 	}
@@ -192,7 +201,17 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	// 9. Запуск. b.Start внутри крутит бесконечный цикл getUpdates (long polling)
 	// и воркеров, которые вызывают handler.Handle для каждого сообщения.
 	// Здесь run «застревает» до отмены ctx, поэтому программа не завершается.
-	log.Info("Telegram доступен, запускаю polling", "bot", "@"+me.Username, "model", cfg.LLMModel)
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		svc.RunNotifications(workerCtx, sender)
+	}()
+	defer func() {
+		stopWorker()
+		<-workerDone
+	}()
+	log.Info("Telegram доступен, запускаю polling", "model", cfg.LLMModel)
 	state.Polling.Store(true)
 	b.Start(ctx) // блокируется до сигнала остановки и ждёт завершения обработчиков
 	state.Polling.Store(false)

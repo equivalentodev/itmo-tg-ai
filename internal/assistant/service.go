@@ -16,6 +16,7 @@ import (
 	"itmo-tg-ai/internal/domain"
 	"itmo-tg-ai/internal/llm"
 	"itmo-tg-ai/internal/modes"
+	"itmo-tg-ai/internal/trace"
 )
 
 // Store — что сервису нужно от хранилища. Реализации: storage.Store (PostgreSQL)
@@ -56,12 +57,15 @@ type Reply struct {
 
 // Service — бизнес-логика ассистента.
 type Service struct {
-	store  Store
-	llm    llm.Completer
-	limits Limits
-	log    *slog.Logger
-	locks  sync.Map // chatID → *sync.Mutex
-	agent  *agent   // nil — агент ЛР2 не включён
+	store         Store
+	llm           llm.Completer
+	limits        Limits
+	log           *slog.Logger
+	locks         sync.Map // chatID → *sync.Mutex
+	agent         *agent   // nil — агент ЛР2 не включён
+	supervisor    bool
+	traces        trace.Store
+	notifications *notifications
 }
 
 // NewService собирает сервис из зависимостей. log == nil — логи не пишутся (удобно в тестах).

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "evaluation_context": {"now": "2026-10-12T08:00:00+03:00", "timezone": "Europe/Moscow"},
+  "cases": [
+    {"id":"schedule_1","query":"Какие пары у меня завтра?","expected_target":"schedule"},
+    {"id":"schedule_2","query":"Покажи расписание на 12 октября 2026 года.","expected_target":"schedule"},
+    {"id":"schedule_3","query":"Напомни завтра в 18:30 отправить отчёт.","expected_target":"schedule"},
+    {"id":"schedule_4","query":"Через два часа напомни сделать перерыв.","expected_target":"schedule"},
+    {"id":"knowledge_1","query":"По учебным материалам объясни, чем MCP-ресурс отличается от инструмента. Укажи источник.","expected_target":"knowledge"},
+    {"id":"knowledge_2","query":"Что в конспекте сказано про транзакции PostgreSQL?","expected_target":"knowledge"},
+    {"id":"knowledge_3","query":"Найди в материалах пример отмены через context в Go.","expected_target":"knowledge"},
+    {"id":"knowledge_4","query":"Есть ли в учебных документах объяснение фотографии Юпитера?","expected_target":"knowledge"},
+    {"id":"lifestyle_1","query":"Какая сейчас погода в Казани, Россия?","expected_target":"lifestyle"},
+    {"id":"lifestyle_2","query":"Нужен ли сегодня зонт в Санкт-Петербурге?","expected_target":"lifestyle"},
+    {"id":"lifestyle_3","query":"Что надеть на прогулку сейчас в Тбилиси, Грузия?","expected_target":"lifestyle"},
+    {"id":"lifestyle_4","query":"Сколько градусов сейчас в Москве?","expected_target":"lifestyle"},
+    {"id":"clarify_1","query":"Напомни вечером про лабораторную.","expected_target":"clarify"},
+    {"id":"clarify_2","query":"Помоги с тем, что у меня завтра.","expected_target":"clarify"},
+    {"id":"clarify_3","query":"Покажи расписание на сегодня и скажи, нужен ли зонт в Казани.","expected_target":"clarify"}
+  ]
+}

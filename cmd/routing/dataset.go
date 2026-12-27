@@ -14,6 +14,7 @@ type Dataset struct {
 	Context struct {
 		Now      string `json:"now"`
 		Timezone string `json:"timezone"`
+		City     string `json:"city"`
 	} `json:"evaluation_context"`
 	Cases []Case `json:"cases"`
 }

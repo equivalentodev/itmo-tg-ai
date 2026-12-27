@@ -40,13 +40,13 @@ func (s *Store) SetTimezone(ctx context.Context, chatID int64, tz string) error 
 }
 
 const pendingColumns = `id::text, chat_id, source_update_id, text, remind_at, timezone, status,
-	COALESCE(reminder_id, 0), expires_at`
+	COALESCE(reminder_id, 0), expires_at, schedule_authorized`
 
 func scanPending(row pgx.Row) (domain.PendingAction, error) {
 	var a domain.PendingAction
 	var status string
 	err := row.Scan(&a.ID, &a.ChatID, &a.SourceUpdateID, &a.Text, &a.RemindAt, &a.Timezone, &status,
-		&a.ReminderID, &a.ExpiresAt)
+		&a.ReminderID, &a.ExpiresAt, &a.ScheduleAuthorized)
 	a.Status = domain.ActionStatus(status)
 	return a, err
 }
@@ -61,11 +61,11 @@ func (s *Store) CreatePending(ctx context.Context, a domain.PendingAction, ttl t
 	created := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		row := tx.QueryRow(ctx, `INSERT INTO pending_actions
-			(id, chat_id, source_update_id, kind, text, remind_at, timezone, status, expires_at)
-			VALUES ($1, $2, $3, 'add_reminder', $4, $5, $6, 'pending', now() + make_interval(secs => $7))
+			(id, chat_id, source_update_id, kind, text, remind_at, timezone, status, expires_at, schedule_authorized)
+			VALUES ($1, $2, $3, 'add_reminder', $4, $5, $6, 'pending', now() + make_interval(secs => $7), $8)
 			ON CONFLICT (chat_id, source_update_id) DO NOTHING
 			RETURNING `+pendingColumns,
-			a.ID, a.ChatID, a.SourceUpdateID, a.Text, a.RemindAt, a.Timezone, ttl.Seconds())
+			a.ID, a.ChatID, a.SourceUpdateID, a.Text, a.RemindAt, a.Timezone, ttl.Seconds(), a.ScheduleAuthorized)
 		var err error
 		out, err = scanPending(row)
 		if errors.Is(err, pgx.ErrNoRows) {

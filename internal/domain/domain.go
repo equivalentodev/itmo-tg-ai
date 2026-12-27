@@ -98,15 +98,16 @@ const (
 
 // PendingAction — напоминание, подготовленное агентом и ждущее подтверждения.
 type PendingAction struct {
-	ID             string // UUID; он же ключ идемпотентности add_reminder
-	ChatID         int64
-	SourceUpdateID int64 // Telegram update, из которого действие подготовлено
-	Text           string
-	RemindAt       time.Time
-	Timezone       string
-	Status         ActionStatus
-	ReminderID     int64 // заполнено, когда Status == ActionDone
-	ExpiresAt      time.Time
+	ID                 string // UUID; он же ключ идемпотентности add_reminder
+	ChatID             int64
+	SourceUpdateID     int64 // Telegram update, из которого действие подготовлено
+	Text               string
+	RemindAt           time.Time
+	Timezone           string
+	Status             ActionStatus
+	ReminderID         int64 // заполнено, когда Status == ActionDone
+	ExpiresAt          time.Time
+	ScheduleAuthorized bool
 }
 
 // ActionStateError — действие нельзя подтвердить или отменить в текущем состоянии.

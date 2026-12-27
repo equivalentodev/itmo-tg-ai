@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -90,6 +91,7 @@ type Client struct {
 	mu          sync.Mutex
 	session     *mcp.ClientSession
 	tools       map[string]tool
+	changed     *atomic.Bool
 	lastAttempt time.Time
 	lastErr     error
 }
@@ -116,7 +118,10 @@ func (c *Client) connectLocked(ctx context.Context) error {
 	if err != nil {
 		return c.fail(err)
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "itmo-tg-ai-bot", Version: "2.0.0"}, nil)
+	changed := new(atomic.Bool)
+	client := mcp.NewClient(&mcp.Implementation{Name: "itmo-tg-ai-bot", Version: "2.0.0"}, &mcp.ClientOptions{
+		ToolListChangedHandler: func(context.Context, *mcp.ToolListChangedRequest) { changed.Store(true) },
+	})
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	// Connect выполняет initialize: согласование версии протокола и возможностей.
@@ -128,24 +133,32 @@ func (c *Client) connectLocked(ctx context.Context) error {
 		_ = session.Close()
 		return c.fail(errors.New("сервер не объявил возможность tools"))
 	}
+	tools, err := c.discover(ctx, session)
+	if err != nil {
+		_ = session.Close()
+		return c.fail(err)
+	}
+	c.session, c.tools, c.lastErr, c.changed = session, tools, nil, changed
+	c.log.Info("mcp: подключено", "server", session.InitializeResult().ServerInfo.Name,
+		"protocol", session.InitializeResult().ProtocolVersion, "tools", len(tools))
+	return nil
+}
+
+func (c *Client) discover(ctx context.Context, session *mcp.ClientSession) (map[string]tool, error) {
 	tools := map[string]tool{}
 	for t, err := range session.Tools(ctx, nil) { // все страницы tools/list
 		if err != nil {
-			_ = session.Close()
-			return c.fail(fmt.Errorf("tools/list: %w", err))
+			return nil, fmt.Errorf("tools/list: %w", err)
 		}
 		parsed, err := parseTool(t)
 		if err != nil {
 			// Инструмент с некорректной схемой не допускается к модели.
-			c.log.Warn("mcp: инструмент пропущен — некорректная схема", "tool", t.Name, "error", err)
+			c.log.Warn("mcp: инструмент пропущен", "code", "invalid_schema")
 			continue
 		}
 		tools[t.Name] = parsed
 	}
-	c.session, c.tools, c.lastErr = session, tools, nil
-	c.log.Info("mcp: подключено", "server", session.InitializeResult().ServerInfo.Name,
-		"protocol", session.InitializeResult().ProtocolVersion, "tools", len(tools))
-	return nil
+	return tools, nil
 }
 
 func (c *Client) fail(err error) error {
@@ -193,6 +206,17 @@ func (c *Client) ensure(ctx context.Context) (*mcp.ClientSession, map[string]too
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.session != nil {
+		if c.changed.Swap(false) {
+			refresh, cancel := context.WithTimeout(ctx, c.callTimeout)
+			defer cancel()
+			tools, err := c.discover(refresh, c.session)
+			if err != nil {
+				_ = c.session.Close()
+				c.lastAttempt = time.Now()
+				return nil, nil, c.fail(err)
+			}
+			c.tools = tools
+		}
 		return c.session, c.tools, nil
 	}
 	if time.Since(c.lastAttempt) < c.retryEvery && c.lastErr != nil {
@@ -263,6 +287,15 @@ func checkArgs(tools map[string]tool, name string, args json.RawMessage) (tool, 
 // meta — доверенный контекст приложения (_meta), модель его не формирует.
 // Возвращает structuredContent как JSON.
 func (c *Client) Call(ctx context.Context, name string, args json.RawMessage, meta map[string]any) (json.RawMessage, error) {
+	return c.call(ctx, name, args, meta, nil)
+}
+
+// CallChecked also requires the operation kind expected by the application's access policy.
+func (c *Client) CallChecked(ctx context.Context, name string, args json.RawMessage, meta map[string]any, readOnly bool) (json.RawMessage, error) {
+	return c.call(ctx, name, args, meta, &readOnly)
+}
+
+func (c *Client) call(ctx context.Context, name string, args json.RawMessage, meta map[string]any, readOnly *bool) (json.RawMessage, error) {
 	session, tools, err := c.ensure(ctx)
 	if err != nil {
 		return nil, err
@@ -270,6 +303,9 @@ func (c *Client) Call(ctx context.Context, name string, args json.RawMessage, me
 	t, err := checkArgs(tools, name, args)
 	if err != nil {
 		return nil, err
+	}
+	if readOnly != nil && t.info.ReadOnly != *readOnly {
+		return nil, &Error{Code: "forbidden_tool", Msg: "тип операции не соответствует политике"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.callTimeout)
 	defer cancel()

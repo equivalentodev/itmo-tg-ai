@@ -19,6 +19,7 @@ import (
 	"itmo-tg-ai/internal/assistant"
 	"itmo-tg-ai/internal/domain"
 	"itmo-tg-ai/internal/modes"
+	"itmo-tg-ai/internal/trace"
 )
 
 // Button — inline-кнопка под сообщением: надпись и данные, которые придут в callback.
@@ -89,6 +90,11 @@ func (h *Handler) onMessage(ctx context.Context, log *slog.Logger, reqID string,
 	}
 	// В личном чате ID чата совпадает с ID пользователя — по нему разделяем данные.
 	chatID := msg.Chat.ID
+	if msg.From != nil {
+		if err := h.svc.RememberPrivateChat(ctx, msg.From.ID, chatID); err != nil {
+			log.Warn("не удалось сохранить адрес доставки", "code", "destination_unavailable")
+		}
+	}
 	if msg.Text == "" {
 		// Фото, стикер, голосовое — текста нет.
 		h.reply(ctx, log, chatID, textOnlyText, nil)
@@ -141,6 +147,8 @@ func (h *Handler) onCommand(ctx context.Context, log *slog.Logger, chatID int64,
 		h.reply(ctx, log, chatID, resetText(st, mode), nil)
 	case "tools":
 		h.onTools(ctx, log, chatID)
+	case "city", "briefing_on", "briefing_off", "notifications", "trace":
+		h.onNotificationCommand(ctx, log, chatID, cmd, args)
 	case "timezone":
 		h.onTimezone(ctx, log, chatID, args)
 	case "why":
@@ -176,6 +184,9 @@ func (h *Handler) setTemperature(ctx context.Context, log *slog.Logger, chatID i
 
 // onText — обычный вопрос: отправить модели и вернуть ответ пользователю.
 func (h *Handler) onText(ctx context.Context, log *slog.Logger, reqID string, updateID, chatID int64, text string) {
+	ctx, finishTrace := h.svc.StartTrace(ctx, chatID, reqID, "user_query")
+	delivered := false
+	defer func() { finishTrace(delivered) }()
 	// Общий срок на весь ответ, включая повторы запроса к модели.
 	ctx, cancel := context.WithTimeout(ctx, h.askTimeout)
 	defer cancel()
@@ -189,7 +200,7 @@ func (h *Handler) onText(ctx context.Context, log *slog.Logger, reqID string, up
 	}
 	// Подготовленное напоминание: параметры и кнопки подтверждения.
 	if reply.Confirm != nil {
-		h.reply(ctx, log, chatID, reply.Text, confirmButtons(reply.Confirm.ID))
+		delivered = h.reply(ctx, log, chatID, reply.Text, confirmButtons(reply.Confirm.ID))
 		return
 	}
 	out := reply.Text
@@ -203,6 +214,7 @@ func (h *Handler) onText(ctx context.Context, log *slog.Logger, reqID string, up
 			return // не отправляем следующие части, если порядок уже нарушен
 		}
 	}
+	delivered = true
 }
 
 // replyFormatted отправляет часть ответа с блоками кода. Если Telegram отклонил
@@ -211,10 +223,13 @@ func (h *Handler) replyFormatted(ctx context.Context, log *slog.Logger, chatID i
 	if len(part.Entities) == 0 {
 		return h.reply(ctx, log, chatID, part.Text, nil)
 	}
+	ctx, end := trace.Begin(ctx, "telegram", "send_formatted")
 	if err := h.send.SendFormatted(ctx, chatID, part.Text, part.Entities); err != nil {
+		end(trace.Span{Status: "failed", Code: "telegram_error"})
 		log.Warn("не удалось отправить с форматированием, отправляю без него", "error", err)
 		return h.reply(ctx, log, chatID, part.Text, nil)
 	}
+	end(trace.Span{})
 	return true
 }
 
@@ -228,6 +243,9 @@ func (h *Handler) onCallback(ctx context.Context, log *slog.Logger, reqID string
 		return
 	}
 	switch {
+	case strings.HasPrefix(cq.Data, cityOK), strings.HasPrefix(cq.Data, cityNo):
+		h.onCityCallback(ctx, log, cq)
+		return
 	case strings.HasPrefix(cq.Data, confirmPrefix):
 		h.onConfirm(ctx, log, reqID, cq, strings.TrimPrefix(cq.Data, confirmPrefix))
 		//add_reminder
@@ -287,10 +305,13 @@ func (h *Handler) fail(ctx context.Context, log *slog.Logger, chatID int64, err 
 
 // reply отправляет одно сообщение. Возвращает false, если отправить не удалось.
 func (h *Handler) reply(ctx context.Context, log *slog.Logger, chatID int64, text string, buttons [][]Button) bool {
+	ctx, end := trace.Begin(ctx, "telegram", "send_message")
 	if err := h.send.SendText(ctx, chatID, text, buttons); err != nil {
+		end(trace.Span{Status: "failed", Code: "telegram_error"})
 		log.Error("не удалось отправить сообщение", "error", err)
 		return false
 	}
+	end(trace.Span{})
 	return true
 }
 

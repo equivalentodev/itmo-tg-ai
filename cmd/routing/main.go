@@ -40,9 +40,17 @@ func main() {
 	only := flag.String("only", "", "выполнить только case с этим id")
 	temperature := flag.Float64("temperature", 0.0, "temperature для всех запросов")
 	pause := flag.Duration("pause", 3*time.Second, "пауза между запросами к модели")
+	lab3 := flag.Bool("lab3", false, "оценить Router и специалистов ЛР3")
+	resume := flag.String("resume", "", "JSON предыдущего прогона ЛР3 для продолжения")
 	flag.Parse()
 
-	if err := run(*envFile, *setPath, *outDir, *label, *only, *temperature, *pause); err != nil {
+	entry := run
+	if *lab3 {
+		entry = func(envFile, setPath, outDir, label, only string, temperature float64, pause time.Duration) error {
+			return runSupervisor(envFile, setPath, outDir, label, only, *resume, temperature, pause)
+		}
+	}
+	if err := entry(*envFile, *setPath, *outDir, *label, *only, *temperature, *pause); err != nil {
 		fmt.Fprintln(os.Stderr, "Ошибка:", err)
 		os.Exit(1)
 	}
@@ -64,14 +72,7 @@ func run(envFile, setPath, outDir, label, only string, temperature float64, paus
 		return fmt.Errorf("evaluation_context.now: %w", err)
 	}
 
-	cfg, err := config.Load(envFile)
-	if err != nil {
-		return err
-	}
-	log := logging.New(os.Stderr, cfg.LogLevel, cfg.Secrets())
-	client, err := llm.New(llm.Options{BaseURL: cfg.LLMBaseURL, APIKey: cfg.LLMAPIKey, Model: cfg.LLMModel,
-		ProxyURL: cfg.LLMProxyURL, Timeout: cfg.LLMTimeout, MaxOutputTokens: cfg.LLMMaxOutputTokens,
-		MaxRetries: max(cfg.LLMMaxRetries, 3), Logger: log})
+	cfg, client, err := routingModel(envFile)
 	if err != nil {
 		return err
 	}
@@ -106,6 +107,18 @@ func run(envFile, setPath, outDir, label, only string, temperature float64, paus
 	}
 	fmt.Println("Результаты:", base+".md")
 	return nil
+}
+
+func routingModel(envFile string) (config.Config, *llm.Client, error) {
+	cfg, err := config.Load(envFile)
+	if err != nil {
+		return cfg, nil, err
+	}
+	log := logging.New(os.Stderr, cfg.LogLevel, cfg.Secrets())
+	client, err := llm.New(llm.Options{BaseURL: cfg.LLMBaseURL, APIKey: cfg.LLMAPIKey, Model: cfg.LLMModel,
+		ProxyURL: cfg.LLMProxyURL, Timeout: cfg.LLMTimeout, MaxOutputTokens: cfg.LLMMaxOutputTokens,
+		MaxRetries: max(cfg.LLMMaxRetries, 3), Logger: log})
+	return cfg, client, err
 }
 
 // recorder запоминает первое решение модели, а дальше отвечает заглушкой,

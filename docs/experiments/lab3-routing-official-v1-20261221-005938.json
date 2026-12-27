@@ -1,0 +1,163 @@
+[
+  {
+    "id": "schedule_1",
+    "query": "Какие пары у меня завтра?",
+    "expected": "schedule",
+    "actual": "schedule",
+    "confidence": 0.9,
+    "used_tools": [
+      "get_schedule"
+    ],
+    "input_tokens": 3709,
+    "output_tokens": 3016,
+    "duration_ms": 223939
+  },
+  {
+    "id": "schedule_2",
+    "query": "Напомни в пятницу в 17:00 отправить лабораторную.",
+    "expected": "schedule",
+    "actual": "schedule",
+    "confidence": 0.95,
+    "used_tools": [],
+    "input_tokens": 1902,
+    "output_tokens": 1638,
+    "duration_ms": 14672
+  },
+  {
+    "id": "schedule_3",
+    "query": "Когда сегодня начинается первая пара?",
+    "expected": "schedule",
+    "actual": "schedule",
+    "confidence": 1,
+    "used_tools": [
+      "get_schedule"
+    ],
+    "input_tokens": 3653,
+    "output_tokens": 1093,
+    "duration_ms": 20133
+  },
+  {
+    "id": "schedule_4",
+    "query": "Покажи расписание занятий на эту неделю.",
+    "expected": "schedule",
+    "actual": "schedule",
+    "confidence": 1,
+    "used_tools": [],
+    "input_tokens": 2590,
+    "output_tokens": 1419,
+    "duration_ms": 11048
+  },
+  {
+    "id": "knowledge_1",
+    "query": "По учебным материалам объясни назначение MCP.",
+    "expected": "knowledge",
+    "actual": "knowledge",
+    "confidence": 1,
+    "used_tools": [
+      "search_materials"
+    ],
+    "input_tokens": 3403,
+    "output_tokens": 1329,
+    "duration_ms": 15961
+  },
+  {
+    "id": "knowledge_2",
+    "query": "Найди в материалах определение контекстного окна.",
+    "expected": "knowledge",
+    "actual": "error",
+    "confidence": null,
+    "used_tools": [],
+    "duration_ms": 18350,
+    "error_code": "rate_limit"
+  },
+  {
+    "id": "knowledge_3",
+    "query": "Какие правила в конспекте относятся к структурированному выводу?",
+    "expected": "knowledge",
+    "actual": "error",
+    "confidence": null,
+    "used_tools": [],
+    "duration_ms": 18379,
+    "error_code": "rate_limit"
+  },
+  {
+    "id": "knowledge_4",
+    "query": "Составь краткое объяснение идемпотентности по учебным документам.",
+    "expected": "knowledge",
+    "actual": "error",
+    "confidence": null,
+    "used_tools": [],
+    "duration_ms": 18360,
+    "error_code": "rate_limit"
+  },
+  {
+    "id": "lifestyle_1",
+    "query": "Какая сейчас погода в моём городе?",
+    "expected": "lifestyle",
+    "actual": "error",
+    "confidence": null,
+    "used_tools": [],
+    "duration_ms": 18430,
+    "error_code": "rate_limit"
+  },
+  {
+    "id": "lifestyle_2",
+    "query": "Стоит ли сегодня брать зонт?",
+    "expected": "lifestyle",
+    "actual": "error",
+    "confidence": null,
+    "used_tools": [],
+    "duration_ms": 18369,
+    "error_code": "rate_limit"
+  },
+  {
+    "id": "lifestyle_3",
+    "query": "Сильный ли сейчас ветер?",
+    "expected": "lifestyle",
+    "actual": "error",
+    "confidence": null,
+    "used_tools": [],
+    "duration_ms": 78263,
+    "error_code": "timeout"
+  },
+  {
+    "id": "lifestyle_4",
+    "query": "Как одеться с учётом текущей погоды?",
+    "expected": "lifestyle",
+    "actual": "error",
+    "confidence": null,
+    "used_tools": [],
+    "duration_ms": 158593,
+    "error_code": "rate_limit"
+  },
+  {
+    "id": "clarify_1",
+    "query": "Подготовь меня к завтрашнему дню.",
+    "expected": "clarify",
+    "actual": "error",
+    "confidence": null,
+    "used_tools": [],
+    "duration_ms": 78436,
+    "error_code": "timeout"
+  },
+  {
+    "id": "clarify_2",
+    "query": "Сделай что-нибудь полезное.",
+    "expected": "clarify",
+    "actual": "error",
+    "confidence": null,
+    "used_tools": [],
+    "duration_ms": 246010,
+    "error_code": "timeout"
+  },
+  {
+    "id": "clarify_3",
+    "query": "Расскажи, что для меня важно сегодня.",
+    "expected": "clarify",
+    "actual": "error",
+    "confidence": null,
+    "used_tools": [],
+    "duration_ms": 44340,
+    "error_code": "rate_limit"
+  }
+]

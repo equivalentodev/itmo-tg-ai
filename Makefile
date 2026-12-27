@@ -2,7 +2,7 @@
 SHELL := bash
 COMPOSE := docker compose --env-file .env -f compose.yaml -f compose.local.yaml
 
-.PHONY: setup db db-stop db-logs run health test test-integration lint fmt experiment routing build mcp-server inspector docker-up docker-down
+.PHONY: setup db db-stop db-logs run health test test-integration lint fmt experiment routing routing-lab3 build mcp-server inspector docker-up docker-down
 
 setup: ## создать .env и заполнить секреты
 	@bash scripts/setup.sh
@@ -58,6 +58,9 @@ experiment:
 # изменения одного элемента: make routing LABEL=v2-описание
 routing:
 	go run ./cmd/routing -label $(or $(LABEL),v1) $(if $(ONLY),-only "$(ONLY)")
+
+routing-lab3:
+	go run ./cmd/routing -lab3 -set "$(or $(DATASET),docs/evaluation/lab3-routing.json)" -label "$(or $(LABEL),v1)" $(if $(ONLY),-only "$(ONLY)") $(if $(RESUME),-resume "$(RESUME)")
 
 build:
 	go build -o bin/bot ./cmd/bot

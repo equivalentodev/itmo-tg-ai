@@ -65,6 +65,9 @@ func (h *Handler) onWhy(ctx context.Context, log *slog.Logger, chatID int64) {
 
 // onConfirm — «Подтвердить»: выполнить подготовленное напоминание.
 func (h *Handler) onConfirm(ctx context.Context, log *slog.Logger, reqID string, cq *models.CallbackQuery, actionID string) {
+	ctx, finishTrace := h.svc.StartTrace(ctx, cq.From.ID, reqID, "confirm_reminder")
+	delivered := false
+	defer func() { finishTrace(delivered) }()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	r, err := h.svc.ConfirmReminder(ctx, cq.From.ID, actionID, reqID)
@@ -76,7 +79,7 @@ func (h *Handler) onConfirm(ctx context.Context, log *slog.Logger, reqID string,
 		return
 	}
 	h.answer(ctx, log, cq.ID, "Готово")
-	h.reply(ctx, log, cq.From.ID, reminderCreatedText(r), nil)
+	delivered = h.reply(ctx, log, cq.From.ID, reminderCreatedText(r), nil)
 }
 
 // onCancel — «Отменить».

@@ -52,6 +52,8 @@ type Weather struct {
 	Timezone     string
 }
 
+func (w Weather) Conditions() string { return conditions(w.WeatherCode) }
+
 // Ошибки с кодами, которые видит MCP-клиент (текст ошибки начинается с кода).
 var (
 	ErrCityNotFound       = &ToolError{Code: "city_not_found", Msg: "населённый пункт не найден"}

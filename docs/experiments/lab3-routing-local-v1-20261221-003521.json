@@ -1,0 +1,188 @@
+[
+  {
+    "id": "schedule_1",
+    "query": "Какие пары у меня завтра?",
+    "expected": "schedule",
+    "actual": "schedule",
+    "confidence": 1,
+    "used_tools": [
+      "get_schedule"
+    ],
+    "input_tokens": 3709,
+    "output_tokens": 1106,
+    "duration_ms": 11939
+  },
+  {
+    "id": "schedule_2",
+    "query": "Покажи расписание на 12 октября 2026 года.",
+    "expected": "schedule",
+    "actual": "schedule",
+    "confidence": 1,
+    "used_tools": [
+      "get_schedule"
+    ],
+    "input_tokens": 3686,
+    "output_tokens": 1026,
+    "duration_ms": 10101
+  },
+  {
+    "id": "schedule_3",
+    "query": "Напомни завтра в 18:30 отправить отчёт.",
+    "expected": "schedule",
+    "actual": "schedule",
+    "confidence": 1,
+    "used_tools": [],
+    "input_tokens": 1898,
+    "output_tokens": 1571,
+    "duration_ms": 20990
+  },
+  {
+    "id": "schedule_4",
+    "query": "Через два часа напомни сделать перерыв.",
+    "expected": "schedule",
+    "actual": "schedule",
+    "confidence": 1,
+    "used_tools": [],
+    "input_tokens": 1884,
+    "output_tokens": 1192,
+    "duration_ms": 21340
+  },
+  {
+    "id": "knowledge_1",
+    "query": "По учебным материалам объясни, чем MCP-ресурс отличается от инструмента. Укажи источник.",
+    "expected": "knowledge",
+    "actual": "knowledge",
+    "confidence": 0.94,
+    "used_tools": [
+      "search_materials"
+    ],
+    "input_tokens": 3315,
+    "output_tokens": 1903,
+    "duration_ms": 40725
+  },
+  {
+    "id": "knowledge_2",
+    "query": "Что в конспекте сказано про транзакции PostgreSQL?",
+    "expected": "knowledge",
+    "actual": "knowledge",
+    "confidence": 1,
+    "used_tools": [
+      "search_materials"
+    ],
+    "input_tokens": 3298,
+    "output_tokens": 1400,
+    "duration_ms": 15740
+  },
+  {
+    "id": "knowledge_3",
+    "query": "Найди в материалах пример отмены через context в Go.",
+    "expected": "knowledge",
+    "actual": "knowledge",
+    "confidence": 0.95,
+    "used_tools": [
+      "search_materials",
+      "search_materials"
+    ],
+    "input_tokens": 5294,
+    "output_tokens": 2330,
+    "duration_ms": 25457
+  },
+  {
+    "id": "knowledge_4",
+    "query": "Есть ли в учебных документах объяснение фотографии Юпитера?",
+    "expected": "knowledge",
+    "actual": "knowledge",
+    "confidence": 0.95,
+    "used_tools": [
+      "search_materials"
+    ],
+    "input_tokens": 3194,
+    "output_tokens": 1489,
+    "duration_ms": 15204
+  },
+  {
+    "id": "lifestyle_1",
+    "query": "Какая сейчас погода в Казани, Россия?",
+    "expected": "lifestyle",
+    "actual": "lifestyle",
+    "confidence": 1,
+    "used_tools": [
+      "get_weather"
+    ],
+    "input_tokens": 3113,
+    "output_tokens": 954,
+    "duration_ms": 9003
+  },
+  {
+    "id": "lifestyle_2",
+    "query": "Нужен ли сегодня зонт в Санкт-Петербурге?",
+    "expected": "lifestyle",
+    "actual": "lifestyle",
+    "confidence": 1,
+    "used_tools": [
+      "get_weather"
+    ],
+    "input_tokens": 3110,
+    "output_tokens": 1683,
+    "duration_ms": 16287
+  },
+  {
+    "id": "lifestyle_3",
+    "query": "Что надеть на прогулку сейчас в Тбилиси, Грузия?",
+    "expected": "lifestyle",
+    "actual": "lifestyle",
+    "confidence": 0.95,
+    "used_tools": [
+      "get_weather"
+    ],
+    "input_tokens": 3130,
+    "output_tokens": 1119,
+    "duration_ms": 10232
+  },
+  {
+    "id": "lifestyle_4",
+    "query": "Сколько градусов сейчас в Москве?",
+    "expected": "lifestyle",
+    "actual": "lifestyle",
+    "confidence": 1,
+    "used_tools": [
+      "get_weather"
+    ],
+    "input_tokens": 3100,
+    "output_tokens": 1196,
+    "duration_ms": 28590
+  },
+  {
+    "id": "clarify_1",
+    "query": "Напомни вечером про лабораторную.",
+    "expected": "clarify",
+    "actual": "clarify",
+    "confidence": 0.9,
+    "used_tools": [],
+    "input_tokens": 282,
+    "output_tokens": 1560,
+    "duration_ms": 12956
+  },
+  {
+    "id": "clarify_2",
+    "query": "Помоги с тем, что у меня завтра.",
+    "expected": "clarify",
+    "actual": "clarify",
+    "confidence": 0.9,
+    "used_tools": [],
+    "input_tokens": 283,
+    "output_tokens": 1014,
+    "duration_ms": 10293
+  },
+  {
+    "id": "clarify_3",
+    "query": "Покажи расписание на сегодня и скажи, нужен ли зонт в Казани.",
+    "expected": "clarify",
+    "actual": "clarify",
+    "confidence": 1,
+    "used_tools": [],
+    "input_tokens": 293,
+    "output_tokens": 1415,
+    "duration_ms": 11568
+  }
+]
